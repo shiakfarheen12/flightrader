@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" width="36" height="36" fill="none" role="img" aria-label="FlightRadar Lite logo">
+  <rect x="1" y="1" width="34" height="34" rx="7" fill="#161d26" stroke="#2d3a4b" stroke-width="1.5"/>
+  <circle cx="18" cy="18" r="10.5" stroke="#304155" stroke-width="1.25"/>
+  <path d="M18 7.5 A10.5 10.5 0 0 1 28.5 18" stroke="#5a9bd5" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="18" cy="7.5" r="1.4" fill="#d9a441"/>
+  <g transform="translate(18,18) rotate(36)">
+    <path d="M0 -8.2 C0.75 -8.2 1.25 -7.2 1.25 -5.8 L1.25 -1.6 L7.6 2.1 L7.6 3.6 L1.25 1.8 L1.15 5.4 L3.4 6.9 L3.4 8.0 L0 7.1 L-3.4 8.0 L-3.4 6.9 L-1.15 5.4 L-1.25 1.8 L-7.6 3.6 L-7.6 2.1 L-1.25 -1.6 L-1.25 -5.8 C-1.25 -7.2 -0.75 -8.2 0 -8.2 Z" fill="#e6edf3"/>
+  </g>
+</svg>
+

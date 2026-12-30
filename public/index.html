@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>FlightRadar Lite — Live Aircraft Tracking</title>
+  <meta name="description" content="Real-time aircraft tracking platform powered by AirLabs API and interactive Leaflet maps." />
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg" />
+
+  <!-- Leaflet 1.9.4 CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+
+  <link rel="stylesheet" href="/style.css?v=4" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header & Live Telemetry Bar -->
+    <header class="topbar" role="banner">
+      <div class="brand">
+        <img src="/assets/logo.svg" alt="FlightRadar Lite" class="brand-logo" width="30" height="30" />
+        <div class="brand-text">
+          <span class="brand-name">FlightRadar <span class="brand-accent">Lite</span></span>
+          <span class="brand-sub">Live ADS-B Monitor</span>
+        </div>
+      </div>
+
+      <div class="stats-strip" aria-label="Visible airspace statistics">
+        <div class="stat-item">
+          <span class="stat-label">Visible</span>
+          <span class="stat-value mono" id="statVisible">0</span>
+        </div>
+        <div class="stat-divider" aria-hidden="true"></div>
+        <div class="stat-item">
+          <span class="stat-label">Airborne</span>
+          <span class="stat-value mono" id="statAirborne">0</span>
+        </div>
+        <div class="stat-divider" aria-hidden="true"></div>
+        <div class="stat-item">
+          <span class="stat-label">Airlines</span>
+          <span class="stat-value mono" id="statAirlines">0</span>
+        </div>
+        <div class="stat-divider" aria-hidden="true"></div>
+        <div class="stat-item stat-item-wide">
+          <span class="stat-label">Last Update</span>
+          <span class="stat-value mono" id="statUpdated">—</span>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="connection-badge" id="connectionBadge" data-state="connecting" title="AirLabs provider connection status">
+          <span class="status-dot" id="connectionDot"></span>
+          <span class="connection-text" id="connectionText">Connecting</span>
+        </div>
+
+        <label class="interval-control" title="Automatic refresh interval">
+          <span class="sr-only">Refresh interval</span>
+          <select id="refreshIntervalSelect" aria-label="Auto-refresh interval">
+            <option value="5000">5s</option>
+            <option value="10000">10s</option>
+            <option value="15000">15s</option>
+            <option value="30000" selected>30s</option>
+            <option value="60000">60s</option>
+            <option value="120000">2m</option>
+            <option value="0">Manual</option>
+          </select>
+        </label>
+
+        <button type="button" class="btn btn-icon" id="refreshBtn" title="Refresh flights now" aria-label="Refresh flights now">
+          <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M17 10a7 7 0 1 1-2.05-4.95L17 7" />
+            <path d="M17 3v4h-4" />
+          </svg>
+        </button>
+
+        <button type="button" class="btn btn-mobile-toggle" id="toggleListBtn" aria-label="Toggle flight list" aria-expanded="false">
+          List
+        </button>
+        <button type="button" class="btn btn-mobile-toggle" id="toggleDetailsBtn" aria-label="Toggle flight details" aria-expanded="false">
+          Details
+        </button>
+      </div>
+    </header>
+
+    <!-- Main 3-Column Workspace -->
+    <main class="workspace">
+      <!-- Left Sidebar: Search, Filters & Flight List -->
+      <aside class="sidebar sidebar-left" id="flightListPanel" aria-label="Tracked flights">
+        <div class="panel-header">
+          <div class="panel-title-row">
+            <h2 class="panel-title">Flights in View</h2>
+            <span class="panel-count mono" id="listCount">0</span>
+          </div>
+          <button type="button" class="btn-close-drawer" id="closeListBtn" aria-label="Close flights panel">&times;</button>
+        </div>
+
+        <div class="search-section">
+          <div class="search-input-wrap">
+            <svg class="search-icon" viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="9" cy="9" r="5.5" />
+              <path d="M13.5 13.5L17 17" />
+            </svg>
+            <input
+              type="text"
+              id="searchInput"
+              class="search-input"
+              placeholder="Callsign, flight, airline, airport..."
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="Search flights by callsign, flight number, airline, or airport"
+            />
+            <button type="button" class="search-clear" id="clearSearchBtn" aria-label="Clear search" hidden>&times;</button>
+          </div>
+
+          <div class="filter-bar" role="tablist" aria-label="Filter flights by status">
+            <button type="button" class="filter-tab active" data-filter="all" role="tab" aria-selected="true">All</button>
+            <button type="button" class="filter-tab" data-filter="airborne" role="tab" aria-selected="false">Airborne</button>
+            <button type="button" class="filter-tab" data-filter="scheduled" role="tab" aria-selected="false">Sched</button>
+            <button type="button" class="filter-tab" data-filter="landed" role="tab" aria-selected="false">Landed</button>
+            <button type="button" class="filter-tab" data-filter="other" role="tab" aria-selected="false">Other</button>
+          </div>
+
+          <div class="sort-row">
+            <span class="sort-label" id="filterSummary">Showing all aircraft</span>
+            <select id="sortSelect" class="sort-select" aria-label="Sort flights">
+              <option value="callsign">Callsign</option>
+              <option value="altitude_desc">Altitude (high)</option>
+              <option value="speed_desc">Speed (high)</option>
+              <option value="status">Status</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flight-list" id="flightList" role="listbox" aria-label="Flight list">
+          <div class="empty-state" id="listEmptyState">
+            <p class="empty-title">Waiting for flight data</p>
+            <p class="empty-text">Aircraft inside the current map bounds will appear here once AirLabs responds.</p>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center Map Viewport -->
+      <section class="map-stage" aria-label="Interactive aircraft map">
+        <div id="map" class="map-canvas"></div>
+
+        <!-- System / Error / Setup Banner -->
+        <div class="map-banner" id="statusBanner" role="alert" hidden>
+          <div class="banner-body">
+            <span class="banner-title" id="bannerTitle">Notice</span>
+            <span class="banner-message" id="bannerMessage"></span>
+          </div>
+          <button type="button" class="banner-close" id="dismissBannerBtn" aria-label="Dismiss notification">&times;</button>
+        </div>
+
+        <!-- Subtle Map Controls Overlay (Top-Right) -->
+        <div class="map-toolbar" aria-label="Map tools">
+          <select id="regionPresetSelect" class="map-select" title="Jump to region" aria-label="Jump to region">
+            <option value="">Jump to region...</option>
+            <option value="europe">Europe</option>
+            <option value="north_america">North America</option>
+            <option value="india">India</option>
+            <option value="east_asia">East Asia</option>
+            <option value="middle_east">Middle East</option>
+            <option value="uk">United Kingdom</option>
+            <option value="global">Global View</option>
+          </select>
+
+          <select id="mapStyleSelect" class="map-select" title="Map layer style" aria-label="Map layer style">
+            <option value="esri_dark" selected>Dark Gray</option>
+            <option value="osm_dark">OSM Dark</option>
+            <option value="osm_standard">OSM Standard</option>
+          </select>
+
+          <button type="button" class="btn-map-toggle active" id="toggleTrailsBtn" title="Toggle flight position trails" aria-pressed="true">
+            Trails
+          </button>
+
+          <button type="button" class="btn-map-toggle active" id="toggleRouteBtn" title="Toggle estimated departure-arrival route line" aria-pressed="true">
+            Route
+          </button>
+
+          <button type="button" class="btn-map-toggle" id="toggleFollowBtn" title="Follow selected aircraft" aria-pressed="false">
+            Follow
+          </button>
+        </div>
+
+        <!-- Subtle Telemetry & Bounds Bar (Bottom-Left) -->
+        <div class="map-meta-bar" aria-live="polite">
+          <span class="meta-chip mono" id="mapBoundsReadout">—</span>
+          <span class="meta-sep" aria-hidden="true">|</span>
+          <span class="meta-chip" id="motionStatusReadout">Idle</span>
+          <span class="meta-sep" aria-hidden="true">|</span>
+          <span class="meta-chip" id="cacheStatusReadout">No data yet</span>
+        </div>
+
+        <!-- Compact Legend (Bottom-Right above attribution) -->
+        <div class="map-legend" aria-label="Map legend">
+          <span class="legend-item"><span class="legend-line legend-line-trail"></span>Actual trail</span>
+          <span class="legend-item"><span class="legend-line legend-line-route"></span>Estimated route</span>
+        </div>
+
+        <!-- Tile Load Error Indicator -->
+        <div class="tile-warning" id="tileWarning" hidden>
+          Map tiles failed to load. Check internet connectivity or switch map layer.
+        </div>
+      </section>
+
+      <!-- Right Sidebar: Flight Information Inspector -->
+      <aside class="sidebar sidebar-right" id="flightDetailsPanel" aria-label="Selected flight details">
+        <div class="panel-header">
+          <div class="panel-title-row">
+            <h2 class="panel-title">Flight Inspector</h2>
+          </div>
+          <div class="panel-header-actions">
+            <button type="button" class="btn-text" id="clearSelectionBtn" hidden>Clear</button>
+            <button type="button" class="btn-close-drawer" id="closeDetailsBtn" aria-label="Close flight details">&times;</button>
+          </div>
+        </div>
+
+        <!-- Empty Inspector State -->
+        <div class="inspector-empty" id="inspectorEmpty">
+          <div class="inspector-empty-icon" aria-hidden="true">
+            <img src="/assets/aircraft.svg" alt="" width="34" height="34" />
+          </div>
+          <p class="empty-title">No aircraft selected</p>
+          <p class="empty-text">Select any aircraft marker on the map or click a flight in the list to inspect telemetry, route, and registration details.</p>
+          <div class="inspector-note">
+            Positions update from AirLabs API v9. Smooth movement between polls is interpolated and clearly marked.
+          </div>
+        </div>
+
+        <!-- Populated Inspector Content -->
+        <div class="inspector-content" id="inspectorContent" hidden>
+          <!-- Identification Header -->
+          <section class="detail-card detail-hero">
+            <div class="hero-top">
+              <div>
+                <div class="hero-callsign mono" id="detailCallsign">—</div>
+                <div class="hero-sub">
+                  <span id="detailFlightNumber">—</span>
+                  <span class="meta-sep">•</span>
+                  <span id="detailAirline">—</span>
+                </div>
+              </div>
+              <span class="status-tag" id="detailStatusTag">unknown</span>
+            </div>
+            <div class="hero-badges">
+              <span class="code-tag mono" id="detailAirlineCode">—</span>
+              <span class="source-tag" id="detailPositionMode">API position</span>
+            </div>
+          </section>
+
+          <!-- Route Strip -->
+          <section class="detail-card">
+            <div class="section-label">Route</div>
+            <div class="route-grid">
+              <div class="route-airport">
+                <div class="airport-code mono" id="detailDepCode">—</div>
+                <div class="airport-sub mono" id="detailDepIcao">—</div>
+                <div class="airport-name" id="detailDepName">Departure unavailable</div>
+              </div>
+              <div class="route-connector" aria-hidden="true">
+                <span class="route-dot"></span>
+                <span class="route-line"></span>
+                <svg class="route-plane" viewBox="0 0 16 16" width="12" height="12" fill="currentColor">
+                  <path d="M15 8L10 5.5V2.5a1 1 0 0 0-2 0v3L3 4v2l3.5 2L3 10v2l5-1.5V14l-1.5 1v1L9 15.2 11.5 16v-1L10 14v-3.5L15 8z" transform="rotate(90 8 8)"/>
+                </svg>
+                <span class="route-line"></span>
+                <span class="route-dot"></span>
+              </div>
+              <div class="route-airport route-airport-arr">
+                <div class="airport-code mono" id="detailArrCode">—</div>
+                <div class="airport-sub mono" id="detailArrIcao">—</div>
+                <div class="airport-name" id="detailArrName">Destination unavailable</div>
+              </div>
+            </div>
+            <div class="route-meta" id="detailRouteNote" hidden></div>
+            <div class="inspector-actions">
+              <button type="button" class="btn btn-secondary" id="centerOnAircraftBtn">Center Map</button>
+              <button type="button" class="btn btn-secondary" id="enrichFlightBtn">Load Details</button>
+            </div>
+          </section>
+
+          <!-- Flight Telemetry -->
+          <section class="detail-card">
+            <div class="section-label">Flight Telemetry</div>
+            <div class="telemetry-grid">
+              <div class="metric-box">
+                <span class="metric-label">Altitude</span>
+                <span class="metric-value mono" id="detailAltitude">—</span>
+                <span class="metric-sub mono" id="detailAltitudeSub">—</span>
+              </div>
+              <div class="metric-box">
+                <span class="metric-label">Ground Speed</span>
+                <span class="metric-value mono" id="detailSpeed">—</span>
+                <span class="metric-sub mono" id="detailSpeedSub">—</span>
+              </div>
+              <div class="metric-box">
+                <span class="metric-label">Heading</span>
+                <span class="metric-value mono" id="detailHeading">—</span>
+                <span class="metric-sub" id="detailHeadingSub">—</span>
+              </div>
+              <div class="metric-box">
+                <span class="metric-label">Vertical Rate</span>
+                <span class="metric-value mono" id="detailVerticalSpeed">—</span>
+                <span class="metric-sub mono" id="detailVerticalSpeedSub">—</span>
+              </div>
+              <div class="metric-box">
+                <span class="metric-label">Latitude</span>
+                <span class="metric-value mono" id="detailLat">—</span>
+              </div>
+              <div class="metric-box">
+                <span class="metric-label">Longitude</span>
+                <span class="metric-value mono" id="detailLng">—</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Aircraft Information -->
+          <section class="detail-card">
+            <div class="section-label">Aircraft Identification</div>
+            <dl class="kv-list">
+              <div class="kv-row">
+                <dt>Aircraft Type</dt>
+                <dd class="mono" id="detailAircraftType">—</dd>
+              </div>
+              <div class="kv-row">
+                <dt>Registration</dt>
+                <dd class="mono" id="detailRegistration">—</dd>
+              </div>
+              <div class="kv-row">
+                <dt>ICAO24 Hex</dt>
+                <dd class="mono" id="detailHex">—</dd>
+              </div>
+              <div class="kv-row">
+                <dt>Squawk</dt>
+                <dd class="mono" id="detailSquawk">—</dd>
+              </div>
+              <div class="kv-row">
+                <dt>Country Flag</dt>
+                <dd class="mono" id="detailFlag">—</dd>
+              </div>
+              <div class="kv-row">
+                <dt>Flight ICAO / IATA</dt>
+                <dd class="mono" id="detailFlightCodes">—</dd>
+              </div>
+            </dl>
+          </section>
+
+          <!-- Tracking Metadata -->
+          <section class="detail-card">
+            <div class="section-label">Tracking Source</div>
+            <dl class="kv-list">
+              <div class="kv-row">
+                <dt>Provider Update</dt>
+                <dd class="mono" id="detailLastUpdated">—</dd>
+              </div>
+              <div class="kv-row">
+                <dt>Update Age</dt>
+                <dd class="mono" id="detailUpdateAge">—</dd>
+              </div>
+              <div class="kv-row">
+                <dt>Trail Points</dt>
+                <dd class="mono" id="detailTrailCount">0</dd>
+              </div>
+              <div class="kv-row">
+                <dt>Data Source</dt>
+                <dd>AirLabs API v9</dd>
+              </div>
+            </dl>
+            <p class="disclaimer-text" id="detailInterpolationNote">
+              Displayed coordinates reflect the latest provider measurement. Motion between updates is smoothed visually using ease-in-out interpolation.
+            </p>
+          </section>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Mobile Backdrop -->
+    <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+  </div>
+
+  <!-- Leaflet 1.9.4 JS -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin=""
+  ></script>
+
+  <script src="/app.js?v=4"></script>
+</body>
+</html>
+

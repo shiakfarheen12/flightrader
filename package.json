@@ -1,0 +1,28 @@
+{
+  "name": "flightradar-lite",
+  "version": "1.0.0",
+  "description": "FlightRadar Lite — live aircraft tracking platform powered by AirLabs API, Node.js, Express, and Leaflet.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "check": "node --check server.js && node --check public/app.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "aviation",
+    "flight-tracker",
+    "airlabs",
+    "leaflet",
+    "ads-b",
+    "express"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  }
+}
+
